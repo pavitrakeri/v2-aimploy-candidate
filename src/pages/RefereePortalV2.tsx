@@ -20,9 +20,9 @@ const DEFAULT_REFEREE_QUESTIONS = [
 export const RefereePortalV2 = () => {
   const { token } = useParams<{ token: string }>();
   const { toast } = useToast();
-  const [candidateName, setCandidateName] = useState("Alex Morgan");
-  const [jobTitle, setJobTitle] = useState("Operations Coordinator");
-  const [companyName, setCompanyName] = useState("Aimploy Partner");
+  const [candidateName, setCandidateName] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
+  const [companyName, setCompanyName] = useState("");
   const [questions, setQuestions] = useState(DEFAULT_REFEREE_QUESTIONS);
   const [recordingQId, setRecordingQId] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({
@@ -170,38 +170,40 @@ export const RefereePortalV2 = () => {
     startRecognitionSession(questionId);
   };
 
-  useEffect(() => {
-    const fetchPortalData = async () => {
-      if (!token) {
-        setLoading(false);
-        return;
-      }
-      try {
-        setLoading(true);
-        const data: RefereePortalData = await apiV2.getRefereePortal(token);
-        if (data) {
-          if (data.candidate_name) setCandidateName(data.candidate_name);
-          if (data.job_title) setJobTitle(data.job_title);
-          if (data.company_name) setCompanyName(data.company_name);
-          if (data.questions && data.questions.length > 0) {
-            setQuestions(
-              data.questions.map((q) => ({
-                id: q.id,
-                text: q.question,
-                hint: q.captures || "Provides independent corroboration for their application.",
-              }))
-            );
-          }
+  const loadPortalData = async () => {
+    if (!token) {
+      setFetchError("Invalid or expired reference link.");
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      setFetchError(null);
+      const data: RefereePortalData = await apiV2.getRefereePortal(token);
+      if (data) {
+        setCandidateName(data.candidate_name || "Candidate");
+        setJobTitle(data.job_title || "Role");
+        setCompanyName(data.company_name || "Aimploy Partner");
+        if (data.questions && data.questions.length > 0) {
+          setQuestions(
+            data.questions.map((q) => ({
+              id: q.id,
+              text: q.question,
+              hint: q.captures || "Provides independent corroboration for their application.",
+            }))
+          );
         }
-      } catch (err: any) {
-        console.warn("Could not load referee details from backend, falling back to defaults:", err);
-        setFetchError(err.message || "Failed to load referee invitation details");
-      } finally {
-        setLoading(false);
       }
-    };
+    } catch (err: any) {
+      console.error("Failed to load referee portal:", err);
+      setFetchError(err.message || "Invalid or expired reference link.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    fetchPortalData();
+  useEffect(() => {
+    loadPortalData();
   }, [token]);
 
   const handleSubmit = async () => {
@@ -249,6 +251,23 @@ export const RefereePortalV2 = () => {
     );
   }
 
+  if (fetchError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-muted/20">
+        <Card className="max-w-md w-full text-center p-8 border-destructive/30 shadow-xl">
+          <CardContent className="space-y-4 pt-4">
+            <AlertCircle className="w-12 h-12 text-destructive mx-auto" />
+            <h2 className="text-xl font-bold">Invalid or Expired Reference Link</h2>
+            <p className="text-sm text-muted-foreground">{fetchError}</p>
+            <Button variant="outline" size="sm" onClick={loadPortalData}>
+              Try Again
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   if (submitted) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-muted/20">
@@ -277,11 +296,6 @@ export const RefereePortalV2 = () => {
           <p className="text-sm text-muted-foreground">
             Role: <strong>{jobTitle}</strong> at <strong>{companyName}</strong>
           </p>
-          {fetchError && (
-            <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center justify-center gap-1">
-              <AlertCircle className="w-3.5 h-3.5" /> Note: Running in offline/preview mode.
-            </p>
-          )}
         </div>
 
         <Card className="shadow-lg border-primary/20">

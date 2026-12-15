@@ -177,13 +177,29 @@ export const apiV2 = {
    */
   async getRefereePortal(token: string): Promise<RefereePortalData> {
     const baseUrl = getApiV2BaseUrl();
-    const res = await fetch(`${baseUrl}/public/references/${token}`);
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: "Token invalid or expired" }));
-      throw new Error(err.detail || "Referee portal link invalid or expired");
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+    try {
+      const res = await fetch(`${baseUrl}/public/references/${encodeURIComponent(token)}`, {
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: "Reference token invalid, expired, or already completed" }));
+        throw new Error(err.detail || "Invalid or expired reference link");
+      }
+      const data = await res.json();
+      if (!data?.referee_data) {
+        throw new Error("Invalid or expired reference link");
+      }
+      return data.referee_data;
+    } catch (err: any) {
+      if (err?.name === "AbortError") {
+        throw new Error("Verification request timed out. Please try again.");
+      }
+      throw err;
+    } finally {
+      window.clearTimeout(timeoutId);
     }
-    const data = await res.json();
-    return data.referee_data;
   },
 
   /**
